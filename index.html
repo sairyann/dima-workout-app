@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0f14">
+<title>Interval</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root{
+    --bg:#0d0f14;
+    --panel:#161a22;
+    --panel-2:#1e2530;
+    --ink:#eef2f7;
+    --muted:#8a93a3;
+    --line:#262e3a;
+    --action:#5ad1a8;   /* mint — work */
+    --rest:#f0a868;     /* amber — rest */
+    --accent:#7aa2ff;   /* periwinkle — chrome */
+    --danger:#ff6b6b;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    font-feature-settings:"tnum" 1;
+    overflow:hidden;
+  }
+  .wrap{height:100dvh;display:flex;flex-direction:column;max-width:560px;margin:0 auto;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+
+  /* ---------- generic ---------- */
+  button{font-family:inherit;cursor:pointer;border:none;color:inherit}
+  .screen{flex:1;display:flex;flex-direction:column;min-height:0}
+  .pad{padding:22px 20px}
+  .eyebrow{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  h1{font-size:30px;letter-spacing:-.02em;margin:6px 0 0;font-weight:700}
+  .hide{display:none!important}
+
+  /* ---------- setup ---------- */
+  .field{margin-top:18px}
+  .field label{display:block;font-size:13px;color:var(--muted);margin-bottom:7px}
+  .field input{
+    width:100%;background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    color:var(--ink);font-size:14px;padding:13px 14px;outline:none
+  }
+  .field input:focus{border-color:var(--accent)}
+  .btn{
+    width:100%;background:var(--accent);color:#0b0e14;font-weight:700;font-size:16px;
+    border-radius:13px;padding:15px;margin-top:22px;transition:transform .06s ease
+  }
+  .btn:active{transform:scale(.985)}
+  .btn.ghost{background:var(--panel-2);color:var(--ink);border:1px solid var(--line)}
+  .note{font-size:12.5px;color:var(--muted);line-height:1.5;margin-top:14px}
+  .err{color:var(--danger);font-size:13px;margin-top:14px;line-height:1.5;white-space:pre-wrap}
+
+  /* ---------- picker ---------- */
+  .toprow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .icon-btn{background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:13px;color:var(--muted)}
+  .list{margin-top:18px;overflow-y:auto}
+  .card{
+    width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);
+    border-radius:14px;padding:16px 18px;margin-bottom:11px;display:block;
+    transition:border-color .12s
+  }
+  .card:active{border-color:var(--accent)}
+  .card-main{display:flex;flex-direction:column;gap:9px}
+  .card-top{display:flex;align-items:center;justify-content:space-between;gap:14px}
+  .card .nm{font-size:17px;font-weight:650}
+  .card .meta{font-size:12.5px;color:var(--muted);margin-top:3px}
+  .card .dur{font-size:15px;color:var(--accent);font-weight:650;font-variant-numeric:tabular-nums}
+  .card .equip{
+    font-size:12.5px;color:var(--muted);line-height:1.45;
+    padding-top:9px;border-top:1px solid var(--line)
+  }
+  .chev{color:var(--muted);font-size:20px}
+
+  /* ---------- runner ---------- */
+  .runner{flex:1;display:flex;flex-direction:column;min-height:0;position:relative}
+  .run-head{display:flex;align-items:center;justify-content:space-between;padding:16px 20px}
+  .quit{background:none;color:var(--muted);font-size:21px;padding:6px}
+  .wk-name{font-size:20px;color:var(--muted);font-weight:600;letter-spacing:.02em}
+  .stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px 20px;min-height:0}
+  .set-label{font-size:23px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:650;text-align:center}
+  .step-name{font-size:42px;font-weight:750;letter-spacing:-.02em;text-align:center;line-height:1.08;margin-top:4px}
+  .dial{position:relative;width:min(74vw,300px);aspect-ratio:1;margin:14px 0 6px}
+  .dial svg{width:100%;height:100%;transform:rotate(-90deg)}
+  .dial .bg-ring{stroke:var(--panel-2)}
+  .dial .fg-ring{stroke:var(--action);transition:stroke .3s}
+  .dial.resting .fg-ring{stroke:var(--rest)}
+  .clock{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .big{font-size:60px;font-weight:750;font-variant-numeric:tabular-nums;letter-spacing:-.03em;line-height:1}
+  .big.reps{font-size:60px}
+  .phase{font-size:18px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);font-weight:650;margin-top:8px}
+  .phase.work{color:var(--action)}
+  .phase.rest{color:var(--rest)}
+
+  .totals{display:flex;justify-content:center;gap:34px;padding:4px 20px 2px}
+  .totals .t{ text-align:center}
+  .totals .tv{font-size:27px;font-weight:700;font-variant-numeric:tabular-nums}
+  .totals .tl{font-size:16px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-top:3px;font-weight:600}
+
+  .upnext{text-align:center;font-size:23px;color:var(--muted);padding:8px 20px 4px;min-height:20px}
+  .upnext b{color:var(--ink);font-weight:600}
+  .upnext .upset{display:block;font-size:21px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin-top:5px;font-weight:700}
+
+  .controls{display:flex;gap:12px;padding:14px 20px 22px}
+  .controls button{flex:1;border-radius:13px;padding:16px;font-size:24px;font-weight:700;border:1px solid var(--line);background:var(--panel-2)}
+  .controls .primary{background:var(--accent);color:#0b0e14;border-color:var(--accent)}
+  .controls .skip{flex:.6;color:var(--muted)}
+
+  /* progress strip of steps */
+  .strip{display:flex;gap:3px;padding:0 20px 12px}
+  .strip i{height:4px;flex:1;border-radius:2px;background:var(--panel-2)}
+  .strip i.done{background:var(--accent)}
+  .strip i.cur{background:var(--ink)}
+
+  .countin{position:absolute;inset:0;background:rgba(13,15,20,.96);display:flex;align-items:center;justify-content:center;z-index:5}
+  .countin .n{font-size:120px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums}
+
+  .done-screen{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:30px}
+  .done-screen .big-check{font-size:54px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ============ SETUP ============ -->
+  <section id="setup" class="screen pad">
+    <div class="eyebrow">Interval Timer</div>
+    <h1>Connect your sheet</h1>
+    <div class="field">
+      <label>Sets tab — published CSV link</label>
+      <input id="setsUrl" inputmode="url" placeholder="https://docs.google.com/.../pub?gid=0&single=true&output=csv">
+    </div>
+    <div class="field">
+      <label>Workouts tab — published CSV link</label>
+      <input id="workoutsUrl" inputmode="url" placeholder="https://docs.google.com/.../pub?gid=...&output=csv">
+    </div>
+    <button class="btn" id="connectBtn">Load workouts</button>
+    <button class="btn ghost" id="demoBtn">Try the demo first</button>
+    <div class="err hide" id="setupErr"></div>
+    <div class="note">
+      In Google Sheets: <b>File → Share → Publish to web</b>, pick a tab, choose
+      <b>Comma-separated values (.csv)</b>, publish, copy the link. Do it for both tabs.
+      Edits show up here when you tap Reload — Google may take a minute to refresh.
+    </div>
+  </section>
+
+  <!-- ============ PICKER ============ -->
+  <section id="picker" class="screen pad hide">
+    <div class="toprow">
+      <div>
+        <div class="eyebrow">Your workouts</div>
+        <h1 id="pickerTitle">Pick one</h1>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="icon-btn" id="reloadBtn">↻ Reload</button>
+        <button class="icon-btn" id="settingsBtn">Sheet</button>
+      </div>
+    </div>
+    <div class="list" id="workoutList"></div>
+  </section>
+
+  <!-- ============ RUNNER ============ -->
+  <section id="runner" class="screen runner hide">
+    <div class="run-head">
+      <button class="quit" id="quitBtn">‹ Quit</button>
+      <span class="wk-name" id="runWkName"></span>
+      <span style="width:48px"></span>
+    </div>
+
+    <div class="strip" id="strip"></div>
+
+    <div class="stage">
+      <div class="set-label" id="setLabel">—</div>
+      <div class="step-name" id="stepName">—</div>
+      <div class="dial" id="dial">
+        <svg viewBox="0 0 100 100">
+          <circle class="bg-ring" cx="50" cy="50" r="44" fill="none" stroke-width="6"/>
+          <circle class="fg-ring" id="ring" cx="50" cy="50" r="44" fill="none" stroke-width="6"
+                  stroke-linecap="round" stroke-dasharray="276.46" stroke-dashoffset="0"/>
+        </svg>
+        <div class="clock">
+          <div class="big" id="bigTime">0:00</div>
+          <div class="phase" id="phaseLbl">—</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="upnext" id="upNext"></div>
+
+    <div class="totals">
+      <div class="t"><div class="tv" id="elapsed">0:00</div><div class="tl">Elapsed</div></div>
+      <div class="t"><div class="tv" id="remaining">0:00</div><div class="tl">Remaining</div></div>
+    </div>
+
+    <div class="controls">
+      <button class="skip" id="prevBtn">Prev</button>
+      <button class="primary" id="playBtn">Pause</button>
+      <button class="skip" id="nextBtn">Skip</button>
+    </div>
+
+    <div class="countin hide" id="countin"><div class="n" id="countinN">3</div></div>
+  </section>
+
+  <!-- ============ DONE ============ -->
+  <section id="done" class="screen hide">
+    <div class="done-screen">
+      <div class="big-check">✓</div>
+      <h1>Done</h1>
+      <div class="note" id="doneSummary"></div>
+      <button class="btn" id="doneBackBtn" style="max-width:240px">Back to workouts</button>
+    </div>
+  </section>
+
+</div>
+
+<script>
+/* ================================================================
+   YOUR SHEET links are entered on the setup screen and saved on this
+   device only. They are deliberately not written into this file.
+   A one-time setup link also works:  .../#sets=<url>&workouts=<url>
+================================================================ */
+const STORE_LINKS="interval.links", STORE_DATA="interval.data";
+function readStore(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } }
+function writeStore(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
+
+/* ----------------------------------------------------------------
+   STATE
+-----------------------------------------------------------------*/
+const S = {
+  setsUrl:"", workoutsUrl:"",
+  sets:new Map(),        // name -> {name, repeat, steps:[{type,name,duration,reps}]}
+  workouts:new Map(),    // name -> [setName,...]   (insertion order = sheet order)
+  timeline:[],           // expanded steps for the running workout
+  idx:0, remainingInStep:0, running:false, ticker:null,
+  curWorkout:""
+};
+
+/* ----------------------------------------------------------------
+   CSV PARSER (handles quotes, commas-in-quotes, CRLF)
+-----------------------------------------------------------------*/
+function parseCSV(text){
+  const rows=[]; let row=[], cur="", q=false;
+  text=text.replace(/\r\n/g,"\n").replace(/\r/g,"\n");
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(q){
+      if(c==='"'){ if(text[i+1]==='"'){cur+='"';i++;} else q=false; }
+      else cur+=c;
+    }else{
+      if(c==='"') q=true;
+      else if(c===","){ row.push(cur); cur=""; }
+      else if(c==="\n"){ row.push(cur); rows.push(row); row=[]; cur=""; }
+      else cur+=c;
+    }
+  }
+  if(cur.length||row.length){ row.push(cur); rows.push(row); }
+  return rows.filter(r=>r.some(c=>c.trim()!==""));
+}
+function rowsToObjects(rows){
+  if(!rows.length) return [];
+  const raw=rows[0].map(h=>h.trim().toLowerCase());
+  // canonicalize headers: map any header that starts with a known key to that key
+  const KEYS=["set repeat override","set repeat","step type","workout","set","name","duration","reps","equipment"];
+  const head=raw.map(h=>{
+    // longest-prefix match wins so "set repeat" beats "set"
+    let best="";
+    for(const k of KEYS){ if(h===k||h.startsWith(k)){ if(k.length>best.length) best=k; } }
+    return best||h;
+  });
+  return rows.slice(1).map(r=>{
+    const o={}; head.forEach((h,i)=>{ if(!(h in o)) o[h]=(r[i]??"").trim(); }); return o;
+  });
+}
+
+/* ----------------------------------------------------------------
+   BUILD MODEL
+-----------------------------------------------------------------*/
+function buildSets(objs){
+  const m=new Map();
+  for(const o of objs){
+    const name=o["set"]; if(!name) continue;
+    if(!m.has(name)) m.set(name,{name,repeat:parseInt(o["set repeat"]||"1",10)||1,steps:[],equipment:[]});
+    const set=m.get(name);
+    // equipment: a set-level attribute; accept it from any row, split on commas
+    const eq=(o["equipment"]||"").trim();
+    if(eq){
+      eq.split(",").map(s=>s.trim()).filter(Boolean).forEach(item=>{
+        if(!set.equipment.some(x=>x.toLowerCase()===item.toLowerCase())) set.equipment.push(item);
+      });
+    }
+    const type=(o["step type"]||"action").toLowerCase()==="rest"?"rest":"action";
+    set.steps.push({
+      type,
+      name:o["name"]||(type==="rest"?"Rest":"Exercise"),
+      duration:parseInt(o["duration"]||"0",10)||0,
+      reps:o["reps"]?(parseInt(o["reps"],10)||0):0
+    });
+  }
+  return m;
+}
+function buildWorkouts(objs){
+  const m=new Map();
+  for(const o of objs){
+    const w=o["workout"], s=o["set"]; if(!w||!s) continue;
+    if(!m.has(w)) m.set(w,[]);
+    const ovrRaw=o["set repeat override"];
+    const ovr=(ovrRaw!==undefined&&ovrRaw!=="")?(parseInt(ovrRaw,10)||null):null;
+    m.get(w).push({set:s, override:ovr});
+  }
+  return m;
+}
+
+/* one set's total seconds; override replaces the set's default repeat when given */
+function setSeconds(set, override){
+  if(!set) return 0;
+  const one=set.steps.reduce((a,st)=>a+(st.reps?0:st.duration),0);
+  const repeat=(override!=null&&override>0)?override:set.repeat;
+  return one*repeat;
+}
+/* entries: [{set, override}] */
+function workoutSeconds(entries){
+  return entries.reduce((a,e)=>a+setSeconds(S.sets.get(e.set), e.override),0);
+}
+function fmt(s){
+  s=Math.max(0,Math.round(s));
+  const m=Math.floor(s/60), ss=s%60;
+  return m+":"+String(ss).padStart(2,"0");
+}
+
+/* ----------------------------------------------------------------
+   FETCH
+-----------------------------------------------------------------*/
+async function fetchCSV(url){
+  const u=url+(url.includes("?")?"&":"?")+"_cb="+Date.now(); // cache-bust
+  const res=await fetch(u);
+  if(!res.ok) throw new Error("HTTP "+res.status);
+  return await res.text();
+}
+async function loadData(){
+  let setsTxt, wkTxt, fresh=true;
+  try{
+    setsTxt=await fetchCSV(S.setsUrl);
+    wkTxt=await fetchCSV(S.workoutsUrl);
+  }catch(e){
+    // offline or Google unreachable: use the last copy of these same links
+    const c=readStore(STORE_DATA);
+    if(!c||c.setsUrl!==S.setsUrl||c.workoutsUrl!==S.workoutsUrl) throw e;
+    setsTxt=c.sets; wkTxt=c.workouts; fresh=false;
+  }
+  S.sets=buildSets(rowsToObjects(parseCSV(setsTxt)));
+  S.workouts=buildWorkouts(rowsToObjects(parseCSV(wkTxt)));
+  if(!S.workouts.size) throw new Error("No workouts found. Check the Workouts tab has 'Workout' and 'Set' columns.");
+  if(fresh){
+    writeStore(STORE_LINKS,{setsUrl:S.setsUrl,workoutsUrl:S.workoutsUrl});
+    writeStore(STORE_DATA,{setsUrl:S.setsUrl,workoutsUrl:S.workoutsUrl,sets:setsTxt,workouts:wkTxt});
+  }
+  return fresh;
+}
+
+/* ----------------------------------------------------------------
+   SCREENS
+-----------------------------------------------------------------*/
+const $=id=>document.getElementById(id);
+function show(which){
+  ["setup","picker","runner","done"].forEach(s=>$(s).classList.toggle("hide",s!==which));
+}
+
+/* ----------------------------------------------------------------
+   PICKER  (alphabetical)
+-----------------------------------------------------------------*/
+function renderPicker(){
+  const names=[...S.workouts.keys()].sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:"base"}));
+  $("pickerTitle").textContent=names.length+" workout"+(names.length===1?"":"s");
+  const list=$("workoutList"); list.innerHTML="";
+  for(const n of names){
+    const entries=S.workouts.get(n);
+    const missing=entries.filter(e=>!S.sets.has(e.set)).map(e=>e.set);
+    const secs=workoutSeconds(entries);
+    // unique, deduped equipment across all sets in this workout, in first-seen order
+    const equip=[];
+    for(const e of entries){
+      const set=S.sets.get(e.set); if(!set) continue;
+      for(const item of set.equipment){
+        if(!equip.some(x=>x.toLowerCase()===item.toLowerCase())) equip.push(item);
+      }
+    }
+    const equipHtml=equip.length
+      ? `<div class="equip">🎒 ${equip.map(esc).join(" · ")}</div>`
+      : "";
+    const card=document.createElement("button");
+    card.className="card";
+    card.innerHTML=`<div class="card-main">
+        <div class="card-top">
+          <div>
+            <div class="nm">${esc(n)}</div>
+            <div class="meta">${entries.length} set${entries.length===1?"":"s"}${
+              missing.length?` · <span style="color:var(--danger)">missing: ${esc(missing.join(", "))}</span>`:""}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px">
+            <span class="dur">${fmt(secs)}</span><span class="chev">›</span>
+          </div>
+        </div>
+        ${equipHtml}
+      </div>`;
+    card.onclick=()=>{ if(missing.length){alert("This workout references sets not in your Sets tab:\n\n"+missing.join("\n"));return;} startWorkout(n); };
+    list.appendChild(card);
+  }
+}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+
+/* ----------------------------------------------------------------
+   EXPAND WORKOUT -> TIMELINE
+   each entry: {setName, setLabel, type, name, duration, reps,
+                firstOfSet:bool}
+-----------------------------------------------------------------*/
+function buildTimeline(workoutName){
+  const tl=[];
+  const entries=S.workouts.get(workoutName);
+  for(const e of entries){
+    const set=S.sets.get(e.set); if(!set) continue;
+    const rounds=(e.override!=null&&e.override>0)?e.override:set.repeat;
+    for(let r=0;r<rounds;r++){
+      set.steps.forEach((st,si)=>{
+        tl.push({
+          setName:set.name,
+          round:r+1, totalRounds:rounds,
+          type:st.type, name:st.name,
+          duration:st.duration, reps:st.reps,
+          firstOfSet:(r===0&&si===0)
+        });
+      });
+    }
+  }
+  return tl;
+}
+
+/* ----------------------------------------------------------------
+   RUNNER
+-----------------------------------------------------------------*/
+let wakeLock=null;
+async function requestWake(){
+  try{
+    if("wakeLock" in navigator){
+      wakeLock=await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release",()=>{ /* system dropped it; re-acquire if still running and visible */
+        if(S.running && document.visibilityState==="visible") requestWake();
+      });
+    }
+  }catch(e){}
+}
+function releaseWake(){ try{ wakeLock&&wakeLock.release(); wakeLock=null; }catch(e){} }
+document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"&&S.running) requestWake(); });
+
+function speak(text){
+  try{
+    if(!("speechSynthesis" in window)) return;
+    speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(text);
+    u.rate=0.98; u.pitch=1; u.volume=1;
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+
+/* ---- audio: 3-2-1 countdown beeps + go tone ---- */
+let AC=null;
+function warmAudio(){
+  try{
+    if(!AC) AC=new (window.AudioContext||window.webkitAudioContext)();
+    if(AC.state==="suspended") AC.resume();
+  }catch(e){}
+  try{
+    if("speechSynthesis" in window){
+      const u=new SpeechSynthesisUtterance(" "); u.volume=0; speechSynthesis.speak(u);
+    }
+  }catch(e){}
+}
+function beep(freq, ms, vol){
+  try{
+    if(!AC) return;
+    const o=AC.createOscillator(), o2=AC.createOscillator(), g=AC.createGain();
+    // a soft limiter so we can drive volume hard without ugly clipping
+    const comp=AC.createDynamicsCompressor();
+    comp.threshold.value=-6; comp.ratio.value=12; comp.attack.value=0.002; comp.release.value=0.1;
+    o.type="square"; o.frequency.value=freq;          // square = maximum loudness / cut-through
+    o2.type="triangle"; o2.frequency.value=freq*2;     // octave-up adds presence over music
+    const peak=vol??0.9;
+    o.connect(g); o2.connect(g); g.connect(comp); comp.connect(AC.destination);
+    const t=AC.currentTime;
+    g.gain.setValueAtTime(0.0001,t);
+    g.gain.exponentialRampToValueAtTime(peak,t+0.008);   // fast attack
+    g.gain.exponentialRampToValueAtTime(0.0001,t+ms/1000);
+    o.start(t); o2.start(t); o.stop(t+ms/1000); o2.stop(t+ms/1000);
+  }catch(e){}
+}
+const countBeep=()=>beep(740,160,0.9);    // 3,2,1 tick — loud
+const goBeep   =()=>beep(1040,320,1.0);   // transition — loudest
+
+function startWorkout(name){
+  warmAudio();
+  S.curWorkout=name;
+  S.timeline=buildTimeline(name);
+  S.idx=0;
+  $("runWkName").textContent=name;
+  buildStrip();
+  show("runner");
+  requestWake();
+  countIn(()=>{ enterStep(0,true); startTicker(); });
+}
+
+function countIn(done){
+  const el=$("countin"), n=$("countinN");
+  el.classList.remove("hide");
+  let c=3; n.textContent=c; speak("Starting");
+  const iv=setInterval(()=>{
+    c--;
+    if(c<=0){ clearInterval(iv); el.classList.add("hide"); done(); }
+    else n.textContent=c;
+  },1000);
+}
+
+function buildStrip(){
+  const strip=$("strip"); strip.innerHTML="";
+  S.timeline.forEach(()=>{ const i=document.createElement("i"); strip.appendChild(i); });
+}
+function paintStrip(){
+  [...$("strip").children].forEach((el,i)=>{
+    el.className=""; if(i<S.idx) el.classList.add("done"); else if(i===S.idx) el.classList.add("cur");
+  });
+}
+
+function enterStep(i,announce){
+  if(i>=S.timeline.length){ finishWorkout(); return; }
+  S.idx=i;
+  const step=S.timeline[i];
+  const isRest=step.type==="rest";
+  S.remainingInStep=step.reps?0:step.duration;
+
+  $("setLabel").textContent=step.totalRounds>1
+    ? `${step.setName} · round ${step.round}/${step.totalRounds}`
+    : step.setName;
+  $("stepName").textContent=step.name;
+
+  const phase=$("phaseLbl");
+  phase.textContent=step.reps?`${step.reps} reps`:(isRest?"Rest":"Work");
+  phase.className="phase "+(isRest?"rest":"work");
+  $("dial").classList.toggle("resting",isRest);
+
+  const big=$("bigTime");
+  if(step.reps){ big.classList.add("reps"); big.textContent=step.reps+" reps"; setRing(1); }
+  else{ big.classList.remove("reps"); big.textContent=fmt(step.duration); setRing(1); }
+
+  // up next: next step, plus the upcoming set when it changes
+  const nx=S.timeline[i+1];
+  let upHtml;
+  if(nx){
+    upHtml=`Next: <b>${esc(nx.name)}</b>${nx.reps?` · ${nx.reps} reps`:` · ${fmt(nx.duration)}`}`;
+    // find the next two set transitions after the current point, in run order
+    const upcoming=[]; let prev=step.setName;
+    for(let k=i+1;k<S.timeline.length && upcoming.length<2;k++){
+      const sn=S.timeline[k].setName;
+      if(sn!==prev){ upcoming.push(sn); prev=sn; }
+    }
+    if(upcoming.length){
+      upHtml+=`<span class="upset">then ${upcoming.map(esc).join(' → ')}</span>`;
+    }
+  }else{
+    upHtml="Last one — finish strong";
+  }
+  $("upNext").innerHTML=upHtml;
+
+  paintStrip();
+  updateTotals();
+
+  if(announce){
+    if(step.firstOfSet) speak(step.setName+". "+ (step.reps?`${step.name}, ${step.reps} reps`:step.name));
+    else speak(step.reps?`${step.name}, ${step.reps} reps`:(isRest?"Rest":step.name));
+  }
+
+  // rep-based step: wait for user to tap Skip/▶
+  S.repWait=!!step.reps;
+  $("playBtn").textContent=S.repWait?"Done ✓":(S.running?"Pause":"Resume");
+}
+
+function setRing(frac){ // frac 1->full, 0->empty
+  const C=276.46;
+  $("ring").style.strokeDashoffset=String(C*(1-frac));
+}
+
+function startTicker(){
+  S.running=true; $("playBtn").textContent="Pause";
+  clearInterval(S.ticker);
+  S.ticker=setInterval(()=>{
+    if(!S.running) return;
+    const step=S.timeline[S.idx];
+    if(S.repWait) return; // rep steps don't auto-advance
+    S.remainingInStep--;
+    if(step.duration>0) setRing(Math.max(0,S.remainingInStep)/step.duration);
+    $("bigTime").textContent=fmt(Math.max(0,S.remainingInStep));
+    if(S.remainingInStep===3||S.remainingInStep===2||S.remainingInStep===1) countBeep();
+    updateTotals();
+    if(S.remainingInStep<=0){ goBeep(); enterStep(S.idx+1,true); }
+  },1000);
+}
+
+function updateTotals(){
+  // elapsed / remaining across timed steps (rep steps count as 0 toward the clock)
+  let elapsed=0, total=0, done=true;
+  for(let i=0;i<S.timeline.length;i++){
+    const st=S.timeline[i]; const d=st.reps?0:st.duration;
+    total+=d;
+    if(i<S.idx) elapsed+=d;
+    else if(i===S.idx) elapsed+=(d-Math.max(0,S.remainingInStep));
+  }
+  $("elapsed").textContent=fmt(elapsed);
+  $("remaining").textContent=fmt(total-elapsed);
+}
+
+function togglePlay(){
+  const step=S.timeline[S.idx];
+  if(S.repWait){ enterStep(S.idx+1,true); if(!S.running) startTicker(); return; }
+  S.running=!S.running;
+  $("playBtn").textContent=S.running?"Pause":"Resume";
+}
+function skip(){ enterStep(S.idx+1,true); }
+function prev(){ enterStep(Math.max(0,S.idx-1),true); }
+
+function finishWorkout(){
+  S.running=false; clearInterval(S.ticker); releaseWake(); speak("Workout complete");
+  $("doneSummary").textContent=`${S.curWorkout} · ${fmt(workoutSeconds(S.workouts.get(S.curWorkout)))} of work`;
+  show("done");
+}
+function quitRun(){
+  S.running=false; clearInterval(S.ticker); releaseWake(); speechSynthesis.cancel();
+  show("picker");
+}
+
+/* ----------------------------------------------------------------
+   WIRING
+-----------------------------------------------------------------*/
+$("connectBtn").onclick=async()=>{
+  warmAudio();
+  const su=$("setsUrl").value.trim(), wu=$("workoutsUrl").value.trim();
+  const err=$("setupErr"); err.classList.add("hide");
+  if(!su||!wu){ err.textContent="Paste both published-CSV links."; err.classList.remove("hide"); return; }
+  S.setsUrl=su; S.workoutsUrl=wu;
+  $("connectBtn").textContent="Loading…";
+  try{ await loadData(); renderPicker(); show("picker"); }
+  catch(e){ err.textContent="Couldn't load.\n"+e.message+"\n\nMake sure both tabs are Published to web as CSV (not just shared)."; err.classList.remove("hide"); }
+  finally{ $("connectBtn").textContent="Load workouts"; }
+};
+
+$("demoBtn").onclick=()=>{
+  warmAudio();
+  // built-in sample identical to the CSVs shipped alongside
+  S.setsUrl=""; S.workoutsUrl="";
+  S.sets=buildSets(rowsToObjects(parseCSV(DEMO_SETS)));
+  S.workouts=buildWorkouts(rowsToObjects(parseCSV(DEMO_WK)));
+  renderPicker(); show("picker");
+};
+
+$("reloadBtn").onclick=async()=>{
+  if(!S.setsUrl){ renderPicker(); return; } // demo mode
+  $("reloadBtn").textContent="…";
+  try{
+    const fresh=await loadData(); renderPicker();
+    if(!fresh) alert("Couldn't reach your sheet. Showing the last saved copy.");
+  }
+  catch(e){ alert("Reload failed: "+e.message); }
+  finally{ $("reloadBtn").textContent="↻ Reload"; }
+};
+$("settingsBtn").onclick=()=>show("setup");
+$("quitBtn").onclick=quitRun;
+$("doneBackBtn").onclick=()=>show("picker");
+$("playBtn").onclick=togglePlay;
+$("nextBtn").onclick=skip;
+$("prevBtn").onclick=prev;
+
+/* keyboard niceties on desktop */
+document.addEventListener("keydown",e=>{
+  if($("runner").classList.contains("hide")) return;
+  if(e.code==="Space"){e.preventDefault();togglePlay();}
+  if(e.code==="ArrowRight")skip();
+  if(e.code==="ArrowLeft")prev();
+});
+
+/* ----------------------------------------------------------------
+   DEMO DATA
+-----------------------------------------------------------------*/
+const DEMO_SETS=`Set,Set Repeat,Step Type,Name,Duration,Reps,Equipment
+Warmup,1,action,Jumping Jacks,60,,
+Warmup,1,action,Arm Circles,30,,
+Core Finisher,3,action,Plank,40,,Mat
+Core Finisher,3,rest,,20,,
+Bird Dog,3,action,Bird Dog Left,30,,Mat
+Bird Dog,3,rest,,10,,
+Bird Dog,3,action,Bird Dog Right,30,,
+Bird Dog,3,rest,,10,,
+Sprints,4,action,Sprint,30,,
+Sprints,4,rest,,60,,
+Pushup Ladder,1,action,Pushups,,15,Mat`;
+const DEMO_WK=`Workout,Set,Set Repeat Override
+Morning HIIT,Warmup,
+Morning HIIT,Core Finisher,
+Morning HIIT,Bird Dog,
+Morning HIIT,Sprints,
+Leg Day,Warmup,
+Leg Day,Sprints,6
+Leg Day,Bird Dog,`;
+
+/* ----------------------------------------------------------------
+   STARTUP: with saved (or setup-link) URLs, skip setup and load.
+-----------------------------------------------------------------*/
+(async function boot(){
+  const h=new URLSearchParams(location.hash.slice(1));
+  let links=readStore(STORE_LINKS);
+  if(h.get("sets")&&h.get("workouts")){
+    links={setsUrl:h.get("sets"),workoutsUrl:h.get("workouts")};
+    history.replaceState(null,"",location.pathname+location.search);
+  }
+  if(links&&links.setsUrl&&links.workoutsUrl){
+    S.setsUrl=links.setsUrl; S.workoutsUrl=links.workoutsUrl;
+    $("setsUrl").value=S.setsUrl; $("workoutsUrl").value=S.workoutsUrl;
+    try{ await loadData(); renderPicker(); show("picker"); }
+    catch(e){ const err=$("setupErr"); err.textContent="Couldn't load your sheet.\n"+e.message; err.classList.remove("hide"); show("setup"); }
+  }
+})();
+
+if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+
+</script>
+</body>
+</html>
