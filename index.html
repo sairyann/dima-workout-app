@@ -79,7 +79,7 @@
 
   /* ---------- runner ---------- */
   .runner{flex:1;display:flex;flex-direction:column;min-height:0;position:relative}
-  .run-head{display:flex;align-items:center;justify-content:space-between;padding:16px 20px}
+  .run-head{position:relative;z-index:6;display:flex;align-items:center;justify-content:space-between;padding:16px 20px}
   .quit{background:none;color:var(--muted);font-size:21px;padding:6px}
   .wk-name{font-size:20px;color:var(--muted);font-weight:600;letter-spacing:.02em}
   .stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px 20px;min-height:0}
@@ -516,7 +516,8 @@ function countIn(done){
   const el=$("countin"), n=$("countinN");
   el.classList.remove("hide");
   let c=3; n.textContent=c; speak("Starting");
-  const iv=setInterval(()=>{
+  clearInterval(S.countIv);
+  const iv=S.countIv=setInterval(()=>{
     c--;
     if(c<=0){ clearInterval(iv); el.classList.add("hide"); done(); }
     else n.textContent=c;
@@ -635,7 +636,8 @@ function finishWorkout(){
   show("done");
 }
 function quitRun(){
-  S.running=false; clearInterval(S.ticker); releaseWake(); speechSynthesis.cancel();
+  S.running=false; clearInterval(S.ticker); clearInterval(S.countIv); $("countin").classList.add("hide");
+  releaseWake(); speechSynthesis.cancel();
   show("picker");
 }
 
