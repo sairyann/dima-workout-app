@@ -230,6 +230,7 @@
     <div class="done-screen">
       <div class="big-check">✓</div>
       <h1>Done</h1>
+      <div id="donePhrase" style="font-size:24px;font-weight:700;color:var(--action);line-height:1.3;margin:8px 0 4px"></div>
       <div class="note" id="doneSummary" style="white-space:pre-line"></div>
       <button class="btn" id="doneBackBtn" style="max-width:240px">Back to workouts</button>
     </div>
@@ -674,7 +675,10 @@ function skip(){ spoil(); S.clockAt=Date.now(); enterStep(S.idx+1,true); }
 function prev(){ spoil(); S.clockAt=Date.now(); enterStep(Math.max(0,S.idx-1),true); }
 
 function finishWorkout(){
-  S.running=false; S.active=false; clearInterval(S.ticker); releaseWake(); speak("Workout complete"); syncLog();
+  S.running=false; S.active=false; clearInterval(S.ticker); releaseWake(); syncLog();
+  const phrase=nextPhrase();
+  $("donePhrase").textContent=phrase;
+  speak("Workout complete. "+phrase);
   $("doneSummary").textContent=`${S.curWorkout} · ${fmt(workoutSeconds(S.workouts.get(S.curWorkout)))} of work`;
   loadLog().filter(x=>x.id.startsWith(S.runId+"-")).forEach(x=>{ $("doneSummary").textContent+=`\n${x.set}, ${times(x.rounds)} · ${fmt(x.secs)}`; });
   show("done");
@@ -776,6 +780,52 @@ document.addEventListener("visibilitychange",()=>{
   if(S.active) tick(); // catch up straight away
   syncLog();
 });
+
+/* ----------------------------------------------------------------
+   FINISH PHRASES  (random order; all are shown before any repeats)
+-----------------------------------------------------------------*/
+const PHRASES=[
+  // mountains and ultras
+  "Stronger legs, bigger climbs.",
+  "One more climb in the bank.",
+  "The mountains will notice.",
+  "This is how ultra legs are built.",
+  "One step closer to the start line.",
+  "Future you says thanks at mile 40.",
+  "The road back to ultras runs through today.",
+  "Summits are earned on days like this.",
+  // family
+  "Ready to chase the kids up any hill.",
+  "More miles with your family start here.",
+  "Your kids learn showing up from you.",
+  "Strong enough to carry a tired kid home.",
+  "Your wife has a running partner.",
+  "Family run? You'll be ready.",
+  "Keep up with the kids, and then some.",
+  "Here's to many more runs together.",
+  // general
+  "You showed up. That's the win.",
+  "Stronger than yesterday.",
+  "Consistency beats intensity.",
+  "Done beats perfect.",
+  "You finished what you started.",
+  "Small reps, big changes.",
+  "Another brick in the base.",
+  "Nice work. Go hydrate."
+];
+const STORE_PHRASES="interval.phrases";
+function nextPhrase(){
+  const saved=readStore(STORE_PHRASES)||{};
+  let left=(saved.left||[]).filter(i=>i<PHRASES.length);
+  if(!left.length){
+    left=PHRASES.map((_,i)=>i);
+    for(let i=left.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [left[i],left[j]]=[left[j],left[i]]; }
+    if(left[left.length-1]===saved.last) left.unshift(left.pop()); // no repeat across rounds
+  }
+  const last=left.pop();
+  writeStore(STORE_PHRASES,{left,last});
+  return PHRASES[last];
+}
 
 /* ----------------------------------------------------------------
    WIRING
