@@ -623,17 +623,30 @@ function setRing(frac){ // frac 1->full, 0->empty
 function startTicker(){
   S.running=true; $("playBtn").textContent=S.repWait?"Done ✓":"Pause";
   clearInterval(S.ticker);
-  S.ticker=setInterval(()=>{
-    if(!S.running) return;
+  S.clockAt=Date.now();
+  S.ticker=setInterval(tick,250);
+}
+
+/* Seconds are counted off the phone's clock, so time spent in the background,
+   where Android slows or freezes timers, is caught up rather than lost. */
+function tick(){
+  if(!S.running||S.repWait){ S.clockAt=Date.now(); return; } // rep steps don't auto-advance
+  let missed=false;
+  while(S.running && !S.repWait && Date.now()-S.clockAt>=1000){
+    S.clockAt+=1000;
+    const live=Date.now()-S.clockAt<1500; // stay quiet while catching up
     const step=S.timeline[S.idx];
-    if(S.repWait) return; // rep steps don't auto-advance
     S.remainingInStep--;
     if(step.duration>0) setRing(Math.max(0,S.remainingInStep)/step.duration);
     $("bigTime").textContent=fmt(Math.max(0,S.remainingInStep));
-    if(S.remainingInStep===3||S.remainingInStep===2||S.remainingInStep===1) countBeep();
+    if(live&&S.remainingInStep>=1&&S.remainingInStep<=3) countBeep();
     updateTotals();
-    if(S.remainingInStep<=0){ goBeep(); completeStep(); enterStep(S.idx+1,true); }
-  },1000);
+    if(S.remainingInStep<=0){
+      if(live) goBeep(); else missed=true;
+      completeStep(); enterStep(S.idx+1,live);
+    }
+  }
+  if(missed&&S.running) speak(S.timeline[S.idx].name); // say where you are now
 }
 
 function updateTotals(){
@@ -650,14 +663,15 @@ function updateTotals(){
 }
 
 function togglePlay(){
+  S.clockAt=Date.now();
   const step=S.timeline[S.idx];
   if(S.repWait){ completeStep(); enterStep(S.idx+1,true); if(!S.running) startTicker(); return; }
   spoil();
   S.running=!S.running;
   $("playBtn").textContent=S.running?"Pause":"Resume";
 }
-function skip(){ spoil(); enterStep(S.idx+1,true); }
-function prev(){ spoil(); enterStep(Math.max(0,S.idx-1),true); }
+function skip(){ spoil(); S.clockAt=Date.now(); enterStep(S.idx+1,true); }
+function prev(){ spoil(); S.clockAt=Date.now(); enterStep(Math.max(0,S.idx-1),true); }
 
 function finishWorkout(){
   S.running=false; S.active=false; clearInterval(S.ticker); releaseWake(); speak("Workout complete"); syncLog();
@@ -674,8 +688,8 @@ function quitRun(){
 
 /* ----------------------------------------------------------------
    LOG  (one line per set: how many clean rounds)
-   A round counts once its last action finishes, with no pause, skip,
-   Prev or leaving the app since the round started.
+   A round counts once its last action finishes, with no pause, skip or
+   Prev since the round started. Leaving the app doesn't matter.
 -----------------------------------------------------------------*/
 const STORE_LOG="interval.log", STORE_LOGURL="interval.logurl";
 let syncing=false, syncAgain=false, syncError="";
@@ -758,8 +772,9 @@ async function saveLogUrl(){
 }
 window.addEventListener("online",syncLog);
 document.addEventListener("visibilitychange",()=>{
-  if(document.visibilityState==="visible") syncLog();
-  else if(S.active) spoil();
+  if(document.visibilityState!=="visible") return;
+  if(S.active) tick(); // catch up straight away
+  syncLog();
 });
 
 /* ----------------------------------------------------------------
