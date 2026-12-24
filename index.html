@@ -158,10 +158,29 @@
       </div>
       <div style="display:flex;gap:8px">
         <button class="icon-btn" id="reloadBtn">↻ Reload</button>
+        <button class="icon-btn" id="logBtn">Log</button>
         <button class="icon-btn" id="settingsBtn">Sheet</button>
       </div>
     </div>
     <div class="list" id="workoutList"></div>
+  </section>
+
+  <!-- ============ LOG ============ -->
+  <section id="log" class="screen pad hide">
+    <div class="toprow">
+      <div>
+        <div class="eyebrow">Completed rounds</div>
+        <h1>Log</h1>
+      </div>
+      <button class="icon-btn" id="logBackBtn">‹ Back</button>
+    </div>
+    <div class="list" id="logList" style="flex:1"></div>
+    <div class="field">
+      <label>Google Sheet sync: web app link</label>
+      <input id="logUrl" inputmode="url" placeholder="https://script.google.com/macros/s/.../exec">
+    </div>
+    <button class="btn ghost" id="logSaveBtn" style="margin-top:12px">Save and sync</button>
+    <div class="note" id="logStatus"></div>
   </section>
 
   <!-- ============ RUNNER ============ -->
@@ -211,7 +230,7 @@
     <div class="done-screen">
       <div class="big-check">✓</div>
       <h1>Done</h1>
-      <div class="note" id="doneSummary"></div>
+      <div class="note" id="doneSummary" style="white-space:pre-line"></div>
       <button class="btn" id="doneBackBtn" style="max-width:240px">Back to workouts</button>
     </div>
   </section>
@@ -367,7 +386,7 @@ async function loadData(){
 -----------------------------------------------------------------*/
 const $=id=>document.getElementById(id);
 function show(which){
-  ["setup","picker","runner","done"].forEach(s=>$(s).classList.toggle("hide",s!==which));
+  ["setup","picker","log","runner","done"].forEach(s=>$(s).classList.toggle("hide",s!==which));
 }
 
 /* ----------------------------------------------------------------
@@ -421,14 +440,16 @@ function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;","
 function buildTimeline(workoutName){
   const tl=[];
   const entries=S.workouts.get(workoutName);
-  for(const e of entries){
+  for(const [block,e] of entries.entries()){
     const set=S.sets.get(e.set); if(!set) continue;
+    const lastAction=set.steps.map(st=>st.type).lastIndexOf("action");
     const rounds=(e.override!=null&&e.override>0)?e.override:set.repeat;
     for(let r=0;r<rounds;r++){
       set.steps.forEach((st,si)=>{
         tl.push({
           setName:set.name,
-          round:r+1, totalRounds:rounds,
+          block, round:r+1, totalRounds:rounds,
+          roundStart:si===0, lastAction:si===lastAction,
           type:st.type, name:st.name,
           duration:st.duration, reps:st.reps,
           firstOfSet:(r===0&&si===0)
@@ -505,6 +526,8 @@ function startWorkout(name){
   S.curWorkout=name;
   S.timeline=buildTimeline(name);
   S.idx=0;
+  S.active=true; S.attempt=null; S.cleanRounds={};
+  S.runId=Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,7);
   $("runWkName").textContent=name;
   buildStrip();
   show("runner");
@@ -536,8 +559,11 @@ function paintStrip(){
 
 function enterStep(i,announce){
   if(i>=S.timeline.length){ finishWorkout(); return; }
+  const leftSet=S.timeline[S.idx].block!==S.timeline[i].block;
   S.idx=i;
   const step=S.timeline[i];
+  if(step.roundStart) S.attempt={next:i, ok:true};
+  if(leftSet) syncLog();
   const isRest=step.type==="rest";
   S.remainingInStep=step.reps?0:step.duration;
 
@@ -593,7 +619,7 @@ function setRing(frac){ // frac 1->full, 0->empty
 }
 
 function startTicker(){
-  S.running=true; $("playBtn").textContent="Pause";
+  S.running=true; $("playBtn").textContent=S.repWait?"Done ✓":"Pause";
   clearInterval(S.ticker);
   S.ticker=setInterval(()=>{
     if(!S.running) return;
@@ -604,7 +630,7 @@ function startTicker(){
     $("bigTime").textContent=fmt(Math.max(0,S.remainingInStep));
     if(S.remainingInStep===3||S.remainingInStep===2||S.remainingInStep===1) countBeep();
     updateTotals();
-    if(S.remainingInStep<=0){ goBeep(); enterStep(S.idx+1,true); }
+    if(S.remainingInStep<=0){ goBeep(); completeStep(); enterStep(S.idx+1,true); }
   },1000);
 }
 
@@ -623,23 +649,113 @@ function updateTotals(){
 
 function togglePlay(){
   const step=S.timeline[S.idx];
-  if(S.repWait){ enterStep(S.idx+1,true); if(!S.running) startTicker(); return; }
+  if(S.repWait){ completeStep(); enterStep(S.idx+1,true); if(!S.running) startTicker(); return; }
+  spoil();
   S.running=!S.running;
   $("playBtn").textContent=S.running?"Pause":"Resume";
 }
-function skip(){ enterStep(S.idx+1,true); }
-function prev(){ enterStep(Math.max(0,S.idx-1),true); }
+function skip(){ spoil(); enterStep(S.idx+1,true); }
+function prev(){ spoil(); enterStep(Math.max(0,S.idx-1),true); }
 
 function finishWorkout(){
-  S.running=false; clearInterval(S.ticker); releaseWake(); speak("Workout complete");
+  S.running=false; S.active=false; clearInterval(S.ticker); releaseWake(); speak("Workout complete"); syncLog();
   $("doneSummary").textContent=`${S.curWorkout} · ${fmt(workoutSeconds(S.workouts.get(S.curWorkout)))} of work`;
+  loadLog().filter(x=>x.id.startsWith(S.runId+"-")).forEach(x=>{ $("doneSummary").textContent+=`\n${x.set}, ${times(x.rounds)}`; });
   show("done");
 }
 function quitRun(){
   S.running=false; clearInterval(S.ticker); clearInterval(S.countIv); $("countin").classList.add("hide");
   releaseWake(); speechSynthesis.cancel();
+  S.active=false; syncLog();
   show("picker");
 }
+
+/* ----------------------------------------------------------------
+   LOG  (one line per set: how many clean rounds)
+   A round counts once its last action finishes, with no pause, skip,
+   Prev or leaving the app since the round started.
+-----------------------------------------------------------------*/
+const STORE_LOG="interval.log", STORE_LOGURL="interval.logurl";
+let syncing=false, syncAgain=false, syncError="";
+function loadLog(){ return readStore(STORE_LOG)||[]; }
+function times(n){ return n+(n===1?" time":" times"); }
+function spoil(){ if(S.attempt) S.attempt.ok=false; }
+function completeStep(){
+  const a=S.attempt, step=S.timeline[S.idx];
+  if(!a||!a.ok||a.next!==S.idx) return;
+  a.next++;
+  if(step.lastAction) recordRound(step);
+}
+function recordRound(step){
+  if(!S.setsUrl) return; // the demo is never logged
+  const id=S.runId+"-"+step.block;
+  const done=S.cleanRounds[step.block]||(S.cleanRounds[step.block]=new Set());
+  done.add(step.round);
+  const log=loadLog(); let line=log.find(x=>x.id===id);
+  if(!line){ line={id, ts:Date.now(), workout:S.curWorkout, set:step.setName}; log.push(line); }
+  line.rounds=done.size; line.synced=false;
+  writeStore(STORE_LOG,log);
+}
+
+async function postLog(url,entries){
+  // text/plain keeps this a "simple" request, which Apps Script can answer
+  const res=await fetch(url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
+    body:JSON.stringify({entries}), signal:AbortSignal.timeout(30000)});
+  const out=await res.json();
+  if(!out.ok||!Array.isArray(out.saved)) throw new Error(out.error||"Unexpected reply from the script");
+  return out;
+}
+async function syncLog(){
+  const url=readStore(STORE_LOGURL);
+  if(!url) return;
+  if(syncing){ syncAgain=true; return; }
+  // the line for the set in progress waits until you move on
+  const open=S.active&&S.timeline[S.idx] ? S.runId+"-"+S.timeline[S.idx].block : null;
+  const pending=loadLog().filter(x=>!x.synced&&x.id!==open);
+  if(!pending.length) return;
+  syncing=true; let ok=false;
+  try{
+    const out=await postLog(url,pending.map(({synced,...x})=>x));
+    const log=loadLog();
+    for(const p of pending){
+      const line=log.find(x=>x.id===p.id);
+      if(line&&line.rounds===p.rounds&&out.saved.includes(p.id)) line.synced=true;
+    }
+    writeStore(STORE_LOG,log); syncError=""; ok=true;
+  }catch(e){ syncError=e.message; }
+  syncing=false;
+  if(!$("log").classList.contains("hide")) renderLog();
+  if(syncAgain){ syncAgain=false; if(ok) syncLog(); }
+}
+
+function renderLog(){
+  const log=loadLog(), url=readStore(STORE_LOGURL);
+  $("logList").innerHTML=log.length ? log.slice().reverse().map(x=>`<div class="card">
+      <div class="nm">${esc(x.set)}, ${times(x.rounds)}</div>
+      <div class="meta">${esc(new Date(x.ts).toLocaleString([],{dateStyle:"medium",timeStyle:"short"}))} · ${esc(x.workout)}${url&&!x.synced?" · not synced yet":""}</div>
+    </div>`).join("") : `<div class="note">Nothing logged yet.</div>`;
+  const waiting=log.filter(x=>!x.synced).length;
+  $("logStatus").textContent=!url ? "Sync is off. The log is saved on this phone only."
+    : waiting ? `${waiting} waiting to sync.${syncError?" Last try failed: "+syncError:""}`
+    : "Sync is on. Everything is in your sheet.";
+}
+async function saveLogUrl(){
+  const url=$("logUrl").value.trim(), status=$("logStatus");
+  if(!url){ writeStore(STORE_LOGURL,""); syncError=""; renderLog(); return; }
+  if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)){
+    status.textContent="That isn't a web app link. It starts with https://script.google.com/ and ends in /exec."; return;
+  }
+  status.textContent="Checking…";
+  try{ await postLog(url,[]); }
+  catch(e){ status.textContent="Couldn't reach the script ("+e.message+"). Check that access is set to Anyone."; return; }
+  writeStore(STORE_LOGURL,url); syncError="";
+  await syncLog(); renderLog();
+}
+window.addEventListener("online",syncLog);
+document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState==="visible") syncLog();
+  else if(S.active) spoil();
+});
 
 /* ----------------------------------------------------------------
    WIRING
@@ -677,6 +793,9 @@ $("reloadBtn").onclick=async()=>{
 };
 $("settingsBtn").onclick=()=>show("setup");
 $("quitBtn").onclick=quitRun;
+$("logBtn").onclick=()=>{ $("logUrl").value=readStore(STORE_LOGURL)||""; renderLog(); show("log"); syncLog(); };
+$("logBackBtn").onclick=()=>show("picker");
+$("logSaveBtn").onclick=saveLogUrl;
 $("doneBackBtn").onclick=()=>show("picker");
 $("playBtn").onclick=togglePlay;
 $("nextBtn").onclick=skip;
@@ -731,6 +850,8 @@ Leg Day,Bird Dog,`;
     catch(e){ const err=$("setupErr"); err.textContent="Couldn't load your sheet.\n"+e.message; err.classList.remove("hide"); show("setup"); }
   }
 })();
+
+syncLog(); // send anything left over from last time
 
 if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 

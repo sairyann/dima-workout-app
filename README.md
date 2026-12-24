@@ -7,3 +7,8 @@ Publish two tabs as CSV (File > Share > Publish to web), then paste both links o
 
 - **Sets** tab columns: `Set, Set Repeat, Step Type, Name, Duration, Reps, Equipment`
 - **Workouts** tab columns: `Workout, Set, Set Repeat Override`
+
+## Workout log
+The app keeps one line per set: the date, workout, set and number of clean rounds. A round counts once its last action finishes with no pause, skip, Prev or leaving the app. The demo is not logged.
+
+To copy the log to your sheet, add `google-sheet-log.gs` to the sheet (instructions are at the top of that file) and paste the web app link on the app's **Log** screen. The link is saved on your device only.
