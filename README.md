@@ -1,4 +1,4 @@
-# dima-workout-app
+# Dima's Workout
 
 Interval timer that reads workouts from a Google Sheet. Static files, no build step, hosted on GitHub Pages.
 

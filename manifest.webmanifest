@@ -1,6 +1,6 @@
 {
-  "name": "Interval Timer",
-  "short_name": "Interval",
+  "name": "Dima's Workout",
+  "short_name": "Dima's Workout",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
