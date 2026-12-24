@@ -599,7 +599,7 @@ function enterStep(i,announce){
       upHtml+=`<span class="upset">then ${upcoming.map(esc).join(' → ')}</span>`;
     }
   }else{
-    upHtml="Last one — finish strong";
+    upHtml=""; // nothing comes after the last step
   }
   $("upNext").innerHTML=upHtml;
 
