@@ -443,13 +443,14 @@ function buildTimeline(workoutName){
   for(const [block,e] of entries.entries()){
     const set=S.sets.get(e.set); if(!set) continue;
     const lastAction=set.steps.map(st=>st.type).lastIndexOf("action");
+    const roundSeconds=set.steps.reduce((a,st)=>a+(st.reps?0:st.duration),0);
     const rounds=(e.override!=null&&e.override>0)?e.override:set.repeat;
     for(let r=0;r<rounds;r++){
       set.steps.forEach((st,si)=>{
         tl.push({
           setName:set.name,
           block, round:r+1, totalRounds:rounds,
-          roundStart:si===0, lastAction:si===lastAction,
+          roundStart:si===0, lastAction:si===lastAction, roundSeconds,
           type:st.type, name:st.name,
           duration:st.duration, reps:st.reps,
           firstOfSet:(r===0&&si===0)
@@ -562,7 +563,8 @@ function enterStep(i,announce){
   const leftSet=S.timeline[S.idx].block!==S.timeline[i].block;
   S.idx=i;
   const step=S.timeline[i];
-  if(step.roundStart) S.attempt={next:i, ok:true};
+  S.stepAt=Date.now();
+  if(step.roundStart) S.attempt={next:i, ok:true, repMs:0};
   if(leftSet) syncLog();
   const isRest=step.type==="rest";
   S.remainingInStep=step.reps?0:step.duration;
@@ -660,7 +662,7 @@ function prev(){ spoil(); enterStep(Math.max(0,S.idx-1),true); }
 function finishWorkout(){
   S.running=false; S.active=false; clearInterval(S.ticker); releaseWake(); speak("Workout complete"); syncLog();
   $("doneSummary").textContent=`${S.curWorkout} · ${fmt(workoutSeconds(S.workouts.get(S.curWorkout)))} of work`;
-  loadLog().filter(x=>x.id.startsWith(S.runId+"-")).forEach(x=>{ $("doneSummary").textContent+=`\n${x.set}, ${times(x.rounds)}`; });
+  loadLog().filter(x=>x.id.startsWith(S.runId+"-")).forEach(x=>{ $("doneSummary").textContent+=`\n${x.set}, ${times(x.rounds)} · ${fmt(x.secs)}`; });
   show("done");
 }
 function quitRun(){
@@ -684,17 +686,19 @@ function completeStep(){
   const a=S.attempt, step=S.timeline[S.idx];
   if(!a||!a.ok||a.next!==S.idx) return;
   a.next++;
-  if(step.lastAction) recordRound(step);
+  if(step.reps) a.repMs+=Date.now()-S.stepAt; // rep steps have no timer, so clock them
+  if(step.lastAction) recordRound(step, step.roundSeconds+Math.round(a.repMs/1000));
 }
-function recordRound(step){
+function recordRound(step,secs){
   if(!S.setsUrl) return; // the demo is never logged
   const id=S.runId+"-"+step.block;
-  const done=S.cleanRounds[step.block]||(S.cleanRounds[step.block]=new Set());
-  done.add(step.round);
+  const done=S.cleanRounds[step.block]||(S.cleanRounds[step.block]=new Map());
+  done.set(step.round,secs); // round -> seconds, so a redone round isn't counted twice
   const log=loadLog(); let line=log.find(x=>x.id===id);
   if(!line){ line={id, ts:Date.now(), workout:S.curWorkout, set:step.setName}; log.push(line); }
-  line.rounds=done.size; line.synced=false;
+  line.rounds=done.size; line.secs=[...done.values()].reduce((a,b)=>a+b,0); line.synced=false;
   writeStore(STORE_LOG,log);
+  syncLog();
 }
 
 async function postLog(url,entries){
@@ -709,19 +713,20 @@ async function syncLog(){
   const url=readStore(STORE_LOGURL);
   if(!url) return;
   if(syncing){ syncAgain=true; return; }
-  // the line for the set in progress waits until you move on
-  const open=S.active&&S.timeline[S.idx] ? S.runId+"-"+S.timeline[S.idx].block : null;
-  const pending=loadLog().filter(x=>!x.synced&&x.id!==open);
+  const pending=loadLog().filter(x=>!x.synced);
   if(!pending.length) return;
-  syncing=true; let ok=false;
+  syncing=true; let ok=false, outdated=false;
   try{
     const out=await postLog(url,pending.map(({synced,...x})=>x));
     const log=loadLog();
     for(const p of pending){
       const line=log.find(x=>x.id===p.id);
-      if(line&&line.rounds===p.rounds&&out.saved.includes(p.id)) line.synced=true;
+      // a script from before times were added saves the row without one: keep it to resend
+      if(p.secs!==undefined&&!out.timed){ outdated=true; continue; }
+      if(line&&line.rounds===p.rounds&&line.secs===p.secs&&out.saved.includes(p.id)) line.synced=true;
     }
-    writeStore(STORE_LOG,log); syncError=""; ok=true;
+    writeStore(STORE_LOG,log); ok=true;
+    syncError=outdated?"Your sheet's script needs updating to record times.":"";
   }catch(e){ syncError=e.message; }
   syncing=false;
   if(!$("log").classList.contains("hide")) renderLog();
@@ -731,7 +736,7 @@ async function syncLog(){
 function renderLog(){
   const log=loadLog(), url=readStore(STORE_LOGURL);
   $("logList").innerHTML=log.length ? log.slice().reverse().map(x=>`<div class="card">
-      <div class="nm">${esc(x.set)}, ${times(x.rounds)}</div>
+      <div class="nm">${esc(x.set)}, ${times(x.rounds)}${x.secs===undefined?"":" · "+fmt(x.secs)}</div>
       <div class="meta">${esc(new Date(x.ts).toLocaleString([],{dateStyle:"medium",timeStyle:"short"}))} · ${esc(x.workout)}${url&&!x.synced?" · not synced yet":""}</div>
     </div>`).join("") : `<div class="note">Nothing logged yet.</div>`;
   const waiting=log.filter(x=>!x.synced).length;
