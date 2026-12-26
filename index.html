@@ -492,17 +492,19 @@ async function requestWake(){
 function releaseWake(){ try{ wakeLock&&wakeLock.release(); wakeLock=null; }catch(e){} }
 document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"&&S.running) requestWake(); });
 
-let spoken=0;
+let holding=null, utterance=null;
 function speak(text){
   try{
     if(!("speechSynthesis" in window)) return;
     speechSynthesis.cancel();
     const u=new SpeechSynthesisUtterance(text);
     u.rate=0.98; u.pitch=1; u.volume=1;
+    if(holding){ holding.release(); holding=null; }
     if(CLIPS.hold){
-      const mine=++spoken, stop=()=>{ if(mine===spoken) CLIPS.hold.pause(); };
-      u.onend=stop; u.onerror=stop; // let the music back up as soon as the voice finishes
-      playClip(CLIPS.hold).catch(()=>{});
+      const mine=holding=playClip(CLIPS.hold);
+      mine.started.catch(()=>{});
+      u.onend=u.onerror=()=>mine.release(); // let the music back up when the voice finishes
+      utterance=u; // Chrome can drop the end event if nothing keeps hold of this
     }
     speechSynthesis.speak(u);
   }catch(e){}
@@ -553,7 +555,7 @@ function wavClip(samples){
   b.setUint32(24,RATE,true); b.setUint32(28,RATE*2,true); b.setUint16(32,2,true); b.setUint16(34,16,true);
   text(36,"data"); b.setUint32(40,samples.length*2,true);
   samples.forEach((v,i)=>b.setInt16(44+i*2,Math.round(Math.max(-1,Math.min(1,v))*32767),true));
-  return new Audio(URL.createObjectURL(new Blob([b],{type:"audio/wav"})));
+  return URL.createObjectURL(new Blob([b],{type:"audio/wav"}));
 }
 const CLIPS={};
 async function makeBeepClip(name,freq,ms,vol){
@@ -567,11 +569,18 @@ makeBeepClip("count",740,160,0.9);
 makeBeepClip("go",1040,320,1.0);
 // all but silent: played under the voice only to make the music dip while it talks
 try{ CLIPS.hold=wavClip(Float32Array.from({length:RATE*4.8},(_,i)=>(i%2?1:-1)/32767)); }catch(e){}
-function playClip(clip){ clip.currentTime=0; return clip.play(); }
+/* A new player for every sound, unloaded the moment it finishes. A player that
+   stays loaded can keep hold of audio focus, leaving the music turned down. */
+function playClip(url){
+  const a=new Audio(url);
+  const release=()=>{ a.onended=null; a.pause(); a.removeAttribute("src"); a.load(); };
+  a.onended=release;
+  return {started:a.play(), release};
+}
 function cue(name,fallback){
   const clip=CLIPS[name];
   if(!clip){ fallback(); return; }
-  playClip(clip).catch(fallback);
+  playClip(clip).started.catch(fallback);
 }
 const countBeep=()=>cue("count",()=>beep(740,160,0.9));    // 3,2,1 tick — loud
 const goBeep   =()=>cue("go",()=>beep(1040,320,1.0));      // transition — loudest
