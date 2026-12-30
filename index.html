@@ -533,7 +533,7 @@ function beep(freq, ms, vol, ctx=AC){
     o.type="square"; o.frequency.value=freq;          // square = maximum loudness / cut-through
     o2.type="triangle"; o2.frequency.value=freq*2;     // octave-up adds presence over music
     const peak=vol??0.9;
-    const out=ctx.createGain(); out.gain.value=0.58;       // keep peaks just under distortion
+    const out=ctx.createGain(); out.gain.value=0.41;       // overall beep volume (above 0.58 the peaks distort)
     o.connect(g); o2.connect(g); g.connect(comp); comp.connect(out); out.connect(ctx.destination);
     const t=ctx.currentTime;
     g.gain.setValueAtTime(0.0001,t);
