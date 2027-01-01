@@ -493,9 +493,11 @@ function releaseWake(){ try{ wakeLock&&wakeLock.release(); wakeLock=null; }catch
 document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"&&S.running) requestWake(); });
 
 let holding=null, utterance=null;
+let beepUntil=0, speakTimer=null; // the voice waits for the transition beep to finish
 function speak(text){
   try{
     if(!("speechSynthesis" in window)) return;
+    clearTimeout(speakTimer);
     speechSynthesis.cancel();
     const u=new SpeechSynthesisUtterance(text);
     u.rate=0.98; u.pitch=1; u.volume=1;
@@ -506,7 +508,9 @@ function speak(text){
       u.onend=u.onerror=()=>mine.release(); // let the music back up when the voice finishes
       utterance=u; // Chrome can drop the end event if nothing keeps hold of this
     }
-    speechSynthesis.speak(u);
+    const wait=beepUntil-Date.now();
+    if(wait>0) speakTimer=setTimeout(()=>speechSynthesis.speak(u),wait);
+    else speechSynthesis.speak(u);
   }catch(e){}
 }
 
@@ -583,7 +587,8 @@ function cue(name,fallback){
   playClip(clip).started.catch(fallback);
 }
 const countBeep=()=>cue("count",()=>beep(740,160,0.9));    // 3,2,1 tick — loud
-const goBeep   =()=>cue("go",()=>beep(1040,320,1.0));      // transition — loudest
+const goBeep   =()=>{ beepUntil=Date.now()+500;             // 320ms of beep, plus time to start and a breath
+  cue("go",()=>beep(1040,320,1.0)); };                      // transition — loudest
 
 function startWorkout(name){
   warmAudio();
@@ -747,7 +752,8 @@ function finishWorkout(){
 }
 function quitRun(){
   S.running=false; clearInterval(S.ticker); clearInterval(S.countIv); $("countin").classList.add("hide");
-  releaseWake(); speechSynthesis.cancel();
+  releaseWake(); clearTimeout(speakTimer); speechSynthesis.cancel();
+  if(holding) holding.release();
   S.active=false; syncLog();
   show("picker");
 }
